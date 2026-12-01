@@ -1,488 +1,753 @@
-<script>  
-const products = [  
-  {  
-    id: 1,  
-    name: "Everyday Comfort Bra",  
-    description: "প্রতিদিনের ব্যবহারের জন্য আরামদায়ক ডিজাইন।",  
-    regularPrice: 1000,  
-    discountPrice: 800,  
-    image: "images/product-1.jpg",  
-    variants: {  
-      "32B": ["কালো", "সাদা"],  
-      "34B": ["কালো", "গোলাপি", "স্কিন"],  
-      "36B": ["সাদা", "স্কিন"]  
-    }  
-  },  
-  {  
-    id: 2,  
-    name: "Soft Cotton Bra",  
-    description: "কটন কাপড়ের আরামদায়ক পণ্য।",  
-    regularPrice: 750,  
-    discountPrice: 650,  
-    image: "images/product-2.jpg",  
-    variants: {  
-      "32A": ["সাদা", "কালো"],  
-      "34A": ["কালো", "গোলাপি"],  
-      "36B": ["সাদা", "স্কিন"]  
-    }  
-  },  
-  {  
-    id: 3,  
-    name: "Classic Comfort Bra",  
-    description: "সাধারণ ব্যবহারের জন্য ক্লাসিক ডিজাইন।",  
-    regularPrice: 550,  
-    discountPrice: null,  
-    image: "images/product-3.jpg",  
-    variants: {  
-      "32B": ["কালো", "সাদা"],  
-      "34B": ["কালো", "সাদা"],  
-      "36B": ["গোলাপি"]  
-    }  
-  },  
-  {  
-    id: 4,  
-    name: "Seamless Comfort Bra",  
-    description: "সিমলেস ডিজাইনের আরামদায়ক পণ্য।",  
-    regularPrice: 900,  
-    discountPrice: 750,  
-    image: "images/product-4.jpg",  
-    variants: {  
-      "32B": ["কালো", "স্কিন"],  
-      "34B": ["সাদা", "গোলাপি"],  
-      "36B": ["কালো", "সাদা"]  
-    }  
-  }  
-];  
-  
-// আপনার আসল WhatsApp নম্বর দিন: দেশের কোডসহ, + চিহ্ন ছাড়া।  
-const WHATSAPP_NUMBER = "8801XXXXXXXXX";  
-const CART_STORAGE_KEY = "liva-cart-v1";  
-const THEME_STORAGE_KEY = "liva-theme";  
-  
-let toastTimer;  
-let cart = loadCart();  
-  
-function loadCart() {  
-  try {  
-    const saved = JSON.parse(localStorage.getItem(CART_STORAGE_KEY) || "[]");  
-    if (!Array.isArray(saved)) return [];  
-  
-    // পুরোনো/অবৈধ ডেটা বাদ দিয়ে বর্তমান পণ্যের তথ্য দিয়ে কার্ট তৈরি।  
-    return saved.flatMap(item => {  
-      const product = products.find(p => p.id === Number(item.id));  
-      const size = String(item.size || "");  
-      const qty = Math.floor(Number(item.qty));  
-  
-      if (!product || !product.variants[size] || qty < 1) return [];  
-  
-      const color = product.variants[size].includes(item.color) ? item.color : "";  
-  
-      return [{  
-        id: product.id,  
-        name: product.name,  
-        image: product.image,  
-        size,  
-        color,  
-        qty: Math.min(qty, 99),  
-        regularPrice: product.regularPrice,  
-        price: product.discountPrice || product.regularPrice,  
-        colors: product.variants[size]  
-      }];  
-    });  
-  } catch {  
-    return [];  
-  }  
-}  
-  
-function saveState() {  
-  try {  
-    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));  
-  } catch {  
-    // ব্রাউজারে স্টোরেজ বন্ধ থাকলেও পেজের বাকি ফিচারগুলো কাজ করবে।  
-  }  
-}  
-  
-function formatPrice(amount) {  
-  return Number(amount).toLocaleString("en-BD");  
-}  
-  
-function renderProducts() {  
-  const container = document.getElementById("products");  
-  const search = document.getElementById("searchInput").value  
-    .toLowerCase()  
-    .trim();  
-  const color = document.getElementById("colorFilter").value;  
-  
-  const filtered = products.filter(product => {  
-    const searchableText = `${product.name} ${product.description}`.toLowerCase();  
-    const matchesSearch = searchableText.includes(search);  
-    const matchesColor =  
-      !color ||  
-      Object.values(product.variants).some(colors => colors.includes(color));  
-  
-    return matchesSearch && matchesColor;  
-  });  
-  
-  if (!filtered.length) {  
-    container.innerHTML =  
-      '<div class="empty-products">কোনো পণ্য পাওয়া যায়নি।</div>';  
-    return;  
-  }  
-  
-  container.innerHTML = filtered.map(product => {  
-    const sizes = Object.keys(product.variants);  
-    const price = product.discountPrice || product.regularPrice;  
-    const hasDiscount =  
-      Number(product.discountPrice) > 0 &&  
-      product.discountPrice < product.regularPrice;  
-    const percent = hasDiscount  
-      ? Math.round(  
-          ((product.regularPrice - product.discountPrice) /  
-            product.regularPrice) *  
-            100  
-        )  
-      : 0;  
-    const saving = product.regularPrice - price;  
-  
-    return `  
-      <article class="product" id="product-${product.id}">  
-        <img  
-          class="product-image"  
-          src="${product.image}"  
-          alt="${product.name}"  
-          loading="lazy"  
-          onclick="openImageViewer('${product.image}')"  
-          onerror="this.style.opacity='.25'; this.alt='ছবি পাওয়া যায়নি';"  
-        >  
-  
-        <div class="product-info">  
-          <h3>${product.name}</h3>  
-          <div class="description">${product.description}</div>  
-  
-          <div class="price-area">  
-            <div>  
-              <span class="current-price">৳${formatPrice(price)}</span>  
-              ${  
-                hasDiscount  
-                  ? `<span class="old-price">৳${formatPrice(product.regularPrice)}</span>`  
-                  : ""  
-              }  
-            </div>  
-            ${  
-              hasDiscount  
-                ? `<div class="discount-line">  
-                    ${percent}% ছাড় · সাশ্রয় ৳${formatPrice(saving)}  
-                  </div>`  
-                : ""  
-            }  
-          </div>  
-  
-          <select id="size-${product.id}" aria-label="${product.name} সাইজ">  
-            <option value="">সাইজ বেছে নিন</option>  
-            ${sizes.map(size => `<option value="${size}">${size}</option>`).join("")}  
-          </select>  
-  
-          <button  
-            class="add-btn"  
-            id="add-${product.id}"  
-            onclick="addToCart(${product.id})"  
-          >  
-            🛍️ ব্যাগে যোগ করুন  
-          </button>  
-        </div>  
-      </article>  
-    `;  
-  }).join("");  
-}  
-  
-function addToCart(id) {  
-  const product = products.find(p => p.id === id);  
-  const sizeSelect = document.getElementById(`size-${id}`);  
-  const size = sizeSelect ? sizeSelect.value : "";  
-  
-  if (!product || !size) {  
-    showToast("আগে একটি সাইজ বেছে নিন");  
-    sizeSelect?.focus();  
-    return;  
-  }  
-  
-  const existing = cart.find(item => item.id === id && item.size === size);  
-  
-  if (existing) {  
-    existing.qty = Math.min(existing.qty + 1, 99);  
-  } else {  
-    cart.push({  
-      id: product.id,  
-      name: product.name,  
-      image: product.image,  
-      size,  
-      color: "",  
-      qty: 1,  
-      regularPrice: product.regularPrice,  
-      price: product.discountPrice || product.regularPrice,  
-      colors: product.variants[size]  
-    });  
-  }  
-  
-  saveState();  
-  renderCart();  
-  updateBagCount();  
-  animateAdded(id);  
-  showToast("✓ ব্যাগে যোগ হয়েছে!");  
-}  
-  
-function animateAdded(id) {  
-  const bag = document.getElementById("bagButton");  
-  const count = document.getElementById("bagCount");  
-  const button = document.getElementById(`add-${id}`);  
-  const card = document.getElementById(`product-${id}`);  
-  
-  bag.classList.remove("bag-bounce");  
-  count.classList.remove("count-pop");  
-  card?.classList.remove("added-flash");  
-  button?.classList.remove("added");  
-  
-  void bag.offsetWidth;  
-  
-  bag.classList.add("bag-bounce");  
-  count.classList.add("count-pop");  
-  card?.classList.add("added-flash");  
-  
-  if (button) {  
-    button.classList.add("added");  
-    button.textContent = "✓ ব্যাগে যোগ হয়েছে";  
-  
-    setTimeout(() => {  
-      button.classList.remove("added");  
-      button.textContent = "🛍️ ব্যাগে যোগ করুন";  
-    }, 1100);  
-  }  
-  
-  setTimeout(() => {  
-    bag.classList.remove("bag-bounce");  
-    count.classList.remove("count-pop");  
-    card?.classList.remove("added-flash");  
-  }, 700);  
-}  
-  
-function showToast(message) {  
-  const toast = document.getElementById("toast");  
-  toast.textContent = message;  
-  toast.classList.add("show");  
-  
-  clearTimeout(toastTimer);  
-  toastTimer = setTimeout(() => toast.classList.remove("show"), 2100);  
-}  
-  
-function updateBagCount() {  
-  const total = cart.reduce((sum, item) => sum + item.qty, 0);  
-  document.getElementById("bagCount").textContent = total;  
-}  
-  
-function renderCart() {  
-  const container = document.getElementById("cartItems");  
-  const summary = document.getElementById("cartSummary");  
-  
-  if (!cart.length) {  
-    container.innerHTML =  
-      '<div class="empty-cart">আপনার ব্যাগ এখন খালি।<br>পছন্দের পণ্য যোগ করুন।</div>';  
-    summary.innerHTML = "";  
-    return;  
-  }  
-  
-  container.innerHTML = cart.map((item, index) => `  
-    <div class="cart-item">  
-      <img src="${item.image}" alt="${item.name}" loading="lazy">  
-      <div>  
-        <h4>${item.name}</h4>  
-        <div style="font-size:13px;color:var(--muted)">সাইজ: ${item.size}</div>  
-        <div style="font-size:14px;color:var(--primary);font-weight:bold">  
-          ৳${formatPrice(item.price)} × ${item.qty}  
-        </div>  
-  
-        <select  
-          aria-label="${item.name} পণ্যের রং"  
-          onchange="updateCartColor(${index}, this.value)"  
-        >  
-          <option value="">রং বেছে নিন</option>  
-          ${item.colors.map(color => `  
-            <option value="${color}" ${item.color === color ? "selected" : ""}>  
-              ${color}  
-            </option>  
-          `).join("")}  
-        </select>  
-  
-        <div class="qty-row">  
-          <button class="qty-btn" aria-label="পরিমাণ কমান"  
-            onclick="changeQty(${index}, -1)">−</button>  
-          <strong>${item.qty}</strong>  
-          <button class="qty-btn" aria-label="পরিমাণ বাড়ান"  
-            onclick="changeQty(${index}, 1)">+</button>  
-          <button class="remove-btn" onclick="removeItem(${index})">বাদ দিন</button>  
-        </div>  
-      </div>  
-    </div>  
-  `).join("");  
-  
-  const regularTotal = cart.reduce(  
-    (sum, item) => sum + item.regularPrice * item.qty,  
-    0  
-  );  
-  const payable = cart.reduce((sum, item) => sum + item.price * item.qty, 0);  
-  const savings = regularTotal - payable;  
-  
-  summary.innerHTML = `  
-    <div class="cart-summary">  
-      <div class="summary-line">  
-        <span>নিয়মিত মূল্য</span>  
-        <strong>৳${formatPrice(regularTotal)}</strong>  
-      </div>  
-      <div class="summary-line">  
-        <span>আপনার সাশ্রয়</span>  
-        <strong style="color:#25865a">৳${formatPrice(savings)}</strong>  
-      </div>  
-      <div class="summary-line total-line">  
-        <span>সর্বমোট</span>  
-        <strong>৳${formatPrice(payable)}</strong>  
-      </div>  
-      <button class="checkout-btn" onclick="checkout()">  
-        WhatsApp-এ অর্ডার করুন  
-      </button>  
-    </div>  
-  `;  
-}  
-  
-function updateCartColor(index, color) {  
-  if (!cart[index]) return;  
-  cart[index].color = color;  
-  saveState();  
-}  
-  
-function changeQty(index, change) {  
-  if (!cart[index]) return;  
-  
-  cart[index].qty += change;  
-  if (cart[index].qty <= 0) cart.splice(index, 1);  
-  if (cart[index]) cart[index].qty = Math.min(cart[index].qty, 99);  
-  
-  saveState();  
-  renderCart();  
-  updateBagCount();  
-}  
-  
-function removeItem(index) {  
-  cart.splice(index, 1);  
-  saveState();  
-  renderCart();  
-  updateBagCount();  
-}  
-  
-function openCart() {  
-  document.getElementById("cartOverlay").classList.add("open");  
-  renderCart();  
-}  
-  
-function closeCart() {  
-  document.getElementById("cartOverlay").classList.remove("open");  
-}  
-  
-function closeCartOutside(event) {  
-  if (event.target.id === "cartOverlay") closeCart();  
-}  
-  
-function checkout() {  
-  if (!cart.length) {  
-    showToast("আপনার ব্যাগ খালি");  
-    return;  
-  }  
-  
-  if (cart.some(item => !item.color)) {  
-    showToast("প্রতিটি পণ্যের রং বেছে নিন");  
-    return;  
-  }  
-  
-  if (!/^8801\d{9}$/.test(WHATSAPP_NUMBER)) {  
-    showToast("কোডে সঠিক WhatsApp নম্বর সেট করুন");  
-    return;  
-  }  
-  
-  const regularTotal = cart.reduce(  
-    (sum, item) => sum + item.regularPrice * item.qty,  
-    0  
-  );  
-  const payable = cart.reduce((sum, item) => sum + item.price * item.qty, 0);  
-  const savings = regularTotal - payable;  
-  
-  const lines = [  
-    "নমস্কার, আমি LIVA থেকে অর্ডার করতে চাই।",  
-    ""  
-  ];  
-  
-  cart.forEach((item, index) => {  
-    lines.push(  
-      `${index + 1}. ${item.name}`,  
-      `সাইজ: ${item.size}`,  
-      `রং: ${item.color}`,  
-      `পরিমাণ: ${item.qty}`,  
-      `নিয়মিত মূল্য: ৳${formatPrice(item.regularPrice * item.qty)}`,  
-      `ছাড়ের পর মূল্য: ৳${formatPrice(item.price * item.qty)}`,  
-      ""  
-    );  
-  });  
-  
-  lines.push(  
-    `নিয়মিত মোট: ৳${formatPrice(regularTotal)}`,  
-    `সাশ্রয়: ৳${formatPrice(savings)}`,  
-    `সর্বমোট: ৳${formatPrice(payable)}`,  
-    "",  
-    "দয়া করে অর্ডারটি নিশ্চিত করুন।"  
-  );  
-  
-  const whatsappUrl =  
-    `https://wa.me/${WHATSAPP_NUMBER}?${new URLSearchParams({  
-      text: lines.join("\n")  
-    })}`;  
-  
-  window.open(whatsappUrl, "_blank", "noopener,noreferrer");  
-}  
-  
-function toggleTheme() {  
-  document.body.classList.toggle("dark");  
-  const dark = document.body.classList.contains("dark");  
-  
-  document.querySelector('[onclick="toggleTheme()"]').textContent =  
-    dark ? "☀️" : "🌙";  
-  
-  try {  
-    localStorage.setItem(THEME_STORAGE_KEY, dark ? "dark" : "light");  
-  } catch {}  
-}  
-  
-function openImageViewer(src) {  
-  document.getElementById("viewerImage").src = src;  
-  document.getElementById("imageViewer").classList.add("open");  
-}  
-  
-function closeImageViewer() {  
-  document.getElementById("imageViewer").classList.remove("open");  
-}  
-  
-document.addEventListener("keydown", event => {  
-  if (event.key === "Escape") {  
-    closeCart();  
-    closeImageViewer();  
-  }  
-});  
-  
-// পেজ খোলার সময় সংরক্ষিত থিম প্রয়োগ।  
-try {  
-  if (localStorage.getItem(THEME_STORAGE_KEY) === "dark") {  
-    document.body.classList.add("dark");  
-    document.querySelector('[onclick="toggleTheme()"]').textContent = "☀️";  
-  }  
-} catch {}  
-  
-renderProducts();  
-renderCart();  
-updateBagCount();  
+
+<script>
+const products = [
+  {
+    id: 1,
+    name: "Everyday Comfort Bra",
+    description: "প্রতিদিনের ব্যবহারের জন্য আরামদায়ক ডিজাইন।",
+    regularPrice: 1000,
+    discountPrice: 800,
+    image: "images/product-1.jpg",
+    variants: {
+      "32B": ["কালো", "সাদা"],
+      "34B": ["কালো", "গোলাপি", "স্কিন"],
+      "36B": ["সাদা", "স্কিন"]
+    }
+  },
+  {
+    id: 2,
+    name: "Soft Cotton Bra",
+    description: "কটন কাপড়ের আরামদায়ক পণ্য।",
+    regularPrice: 750,
+    discountPrice: 650,
+    image: "images/product-2.jpg",
+    variants: {
+      "32A": ["সাদা", "কালো"],
+      "34A": ["কালো", "গোলাপি"],
+      "36B": ["সাদা", "স্কিন"]
+    }
+  },
+  {
+    id: 3,
+    name: "Classic Comfort Bra",
+    description: "সাধারণ ব্যবহারের জন্য ক্লাসিক ডিজাইন।",
+    regularPrice: 550,
+    discountPrice: null,
+    image: "images/product-3.jpg",
+    variants: {
+      "32B": ["কালো", "সাদা"],
+      "34B": ["কালো", "সাদা"],
+      "36B": ["গোলাপি"]
+    }
+  },
+  {
+    id: 4,
+    name: "Seamless Comfort Bra",
+    description: "সিমলেস ডিজাইনের আরামদায়ক পণ্য।",
+    regularPrice: 900,
+    discountPrice: 750,
+    image: "images/product-4.jpg",
+    variants: {
+      "32B": ["কালো", "স্কিন"],
+      "34B": ["সাদা", "গোলাপি"],
+      "36B": ["কালো", "সাদা"]
+    }
+  }
+];
+
+// নিজের WhatsApp নম্বর বসাবে। উদাহরণ: 8801XXXXXXXXX
+const WHATSAPP_NUMBER = "8801XXXXXXXXX";
+
+const CART_STORAGE_KEY = "liva-cart-v1";
+const THEME_STORAGE_KEY = "liva-theme";
+
+let toastTimer;
+let cart = loadCart();
+
+function loadCart() {
+  try {
+    const saved = JSON.parse(
+      localStorage.getItem(CART_STORAGE_KEY) || "[]"
+    );
+
+    if (!Array.isArray(saved)) return [];
+
+    return saved.flatMap(item => {
+      const product = products.find(
+        p => p.id === Number(item.id)
+      );
+
+      const size = String(item.size || "");
+      const qty = Math.floor(Number(item.qty));
+
+      if (!product || !product.variants[size] || qty < 1) {
+        return [];
+      }
+
+      const color = product.variants[size].includes(item.color)
+        ? item.color
+        : "";
+
+      return [{
+        id: product.id,
+        name: product.name,
+        image: product.image,
+        size,
+        color,
+        qty: Math.min(qty, 99),
+        regularPrice: product.regularPrice,
+        price: product.discountPrice || product.regularPrice,
+        colors: product.variants[size]
+      }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(
+      CART_STORAGE_KEY,
+      JSON.stringify(cart)
+    );
+  } catch {}
+}
+
+function formatPrice(amount) {
+  return Number(amount).toLocaleString("en-BD");
+}
+
+function renderProducts() {
+  const container = document.getElementById("products");
+  const search = document.getElementById("searchInput")
+    .value.toLowerCase().trim();
+  const color = document.getElementById("colorFilter").value;
+
+  const filtered = products.filter(product => {
+    const searchableText =
+      `${product.name} ${product.description}`.toLowerCase();
+
+    const matchesSearch = searchableText.includes(search);
+
+    const matchesColor =
+      !color ||
+      Object.values(product.variants)
+        .some(colors => colors.includes(color));
+
+    return matchesSearch && matchesColor;
+  });
+
+  if (!filtered.length) {
+    container.innerHTML =
+      '<div class="empty-products">কোনো পণ্য পাওয়া যায়নি।</div>';
+    return;
+  }
+
+  container.innerHTML = filtered.map(product => {
+    const sizes = Object.keys(product.variants);
+    const price = product.discountPrice || product.regularPrice;
+
+    const hasDiscount =
+      Number(product.discountPrice) > 0 &&
+      product.discountPrice < product.regularPrice;
+
+    const percent = hasDiscount
+      ? Math.round(
+          ((product.regularPrice - product.discountPrice) /
+            product.regularPrice) * 100
+        )
+      : 0;
+
+    const saving = product.regularPrice - price;
+
+    return `
+      <article class="product" id="product-${product.id}">
+        <img
+          class="product-image"
+          src="${product.image}"
+          alt="${product.name}"
+          loading="lazy"
+          onclick="openImageViewer('${product.image}')"
+          onerror="this.style.opacity='.25'; this.alt='ছবি পাওয়া যায়নি';"
+        >
+
+        <div class="product-info">
+          <h3>${product.name}</h3>
+          <div class="description">${product.description}</div>
+
+          <div class="price-area">
+            <div>
+              <span class="current-price">
+                ৳${formatPrice(price)}
+              </span>
+
+              ${
+                hasDiscount
+                  ? `<span class="old-price">
+                      ৳${formatPrice(product.regularPrice)}
+                    </span>`
+                  : ""
+              }
+            </div>
+
+            ${
+              hasDiscount
+                ? `<div class="discount-line">
+                    ${percent}% ছাড় · সাশ্রয় ৳${formatPrice(saving)}
+                  </div>`
+                : ""
+            }
+          </div>
+
+          <select id="size-${product.id}">
+            <option value="">সাইজ বেছে নিন</option>
+            ${sizes.map(size =>
+              `<option value="${size}">${size}</option>`
+            ).join("")}
+          </select>
+
+          <button
+            class="add-btn"
+            id="add-${product.id}"
+            onclick="addToCart(${product.id})"
+          >
+            🛍️ ব্যাগে যোগ করুন
+          </button>
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+function addToCart(id) {
+  const product = products.find(p => p.id === id);
+  const sizeSelect = document.getElementById(`size-${id}`);
+  const size = sizeSelect ? sizeSelect.value : "";
+
+  if (!product || !size) {
+    showToast("আগে একটি সাইজ বেছে নিন");
+    sizeSelect?.focus();
+    return;
+  }
+
+  const existing = cart.find(
+    item => item.id === id && item.size === size
+  );
+
+  if (existing) {
+    existing.qty = Math.min(existing.qty + 1, 99);
+  } else {
+    cart.push({
+      id: product.id,
+      name: product.name,
+      image: product.image,
+      size,
+      color: "",
+      qty: 1,
+      regularPrice: product.regularPrice,
+      price: product.discountPrice || product.regularPrice,
+      colors: product.variants[size]
+    });
+  }
+
+  saveState();
+  renderCart();
+  updateBagCount();
+  animateAdded(id);
+  showToast("✓ ব্যাগে যোগ হয়েছে!");
+}
+
+function animateAdded(id) {
+  const bag = document.getElementById("bagButton");
+  const count = document.getElementById("bagCount");
+  const button = document.getElementById(`add-${id}`);
+  const card = document.getElementById(`product-${id}`);
+
+  bag.classList.remove("bag-bounce");
+  count.classList.remove("count-pop");
+  card?.classList.remove("added-flash");
+  button?.classList.remove("added");
+
+  void bag.offsetWidth;
+
+  bag.classList.add("bag-bounce");
+  count.classList.add("count-pop");
+  card?.classList.add("added-flash");
+
+  if (button) {
+    button.classList.add("added");
+    button.textContent = "✓ ব্যাগে যোগ হয়েছে";
+
+    setTimeout(() => {
+      button.classList.remove("added");
+      button.textContent = "🛍️ ব্যাগে যোগ করুন";
+    }, 1100);
+  }
+
+  setTimeout(() => {
+    bag.classList.remove("bag-bounce");
+    count.classList.remove("count-pop");
+    card?.classList.remove("added-flash");
+  }, 700);
+}
+
+function showToast(message) {
+  const toast = document.getElementById("toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+
+  clearTimeout(toastTimer);
+
+  toastTimer = setTimeout(() => {
+    toast.classList.remove("show");
+  }, 2100);
+}
+
+function updateBagCount() {
+  const total = cart.reduce(
+    (sum, item) => sum + item.qty, 0
+  );
+
+  document.getElementById("bagCount").textContent = total;
+}
+
+function renderCart() {
+  const container = document.getElementById("cartItems");
+  const summary = document.getElementById("cartSummary");
+
+  if (!cart.length) {
+    container.innerHTML =
+      '<div class="empty-cart">আপনার ব্যাগ এখন খালি।<br>পছন্দের পণ্য যোগ করুন।</div>';
+
+    summary.innerHTML = "";
+    return;
+  }
+
+  container.innerHTML = cart.map((item, index) => `
+    <div class="cart-item">
+      <img src="${item.image}" alt="${item.name}" loading="lazy">
+
+      <div>
+        <h4>${item.name}</h4>
+
+        <div style="font-size:13px;color:var(--muted)">
+          সাইজ: ${item.size}
+        </div>
+
+        <div style="font-size:14px;color:var(--primary);font-weight:bold">
+          ৳${formatPrice(item.price)} × ${item.qty}
+        </div>
+
+        <select
+          aria-label="${item.name} পণ্যের রং"
+          onchange="updateCartColor(${index}, this.value)"
+        >
+          <option value="">রং বেছে নিন</option>
+
+          ${item.colors.map(color => `
+            <option value="${color}"
+              ${item.color === color ? "selected" : ""}>
+              ${color}
+            </option>
+          `).join("")}
+        </select>
+
+        <div class="qty-row">
+          <button class="qty-btn"
+            onclick="changeQty(${index}, -1)">−</button>
+
+          <strong>${item.qty}</strong>
+
+          <button class="qty-btn"
+            onclick="changeQty(${index}, 1)">+</button>
+
+          <button class="remove-btn"
+            onclick="removeItem(${index})">বাদ দিন</button>
+        </div>
+      </div>
+    </div>
+  `).join("");
+
+  const regularTotal = cart.reduce(
+    (sum, item) => sum + item.regularPrice * item.qty, 0
+  );
+
+  const payable = cart.reduce(
+    (sum, item) => sum + item.price * item.qty, 0
+  );
+
+  const savings = regularTotal - payable;
+
+  summary.innerHTML = `
+    <div class="cart-summary">
+      <div class="summary-line">
+        <span>নিয়মিত মূল্য</span>
+        <strong>৳${formatPrice(regularTotal)}</strong>
+      </div>
+
+      <div class="summary-line">
+        <span>আপনার সাশ্রয়</span>
+        <strong style="color:#25865a">
+          ৳${formatPrice(savings)}
+        </strong>
+      </div>
+
+      <div class="summary-line total-line">
+        <span>সর্বমোট</span>
+        <strong>৳${formatPrice(payable)}</strong>
+      </div>
+
+      <button class="checkout-btn" onclick="checkout()">
+        WhatsApp-এ অর্ডার করুন
+      </button>
+    </div>
+  `;
+}
+
+function updateCartColor(index, color) {
+  if (!cart[index]) return;
+
+  cart[index].color = color;
+  saveState();
+}
+
+function changeQty(index, change) {
+  if (!cart[index]) return;
+
+  cart[index].qty += change;
+
+  if (cart[index].qty <= 0) {
+    cart.splice(index, 1);
+  }
+
+  if (cart[index]) {
+    cart[index].qty = Math.min(cart[index].qty, 99);
+  }
+
+  saveState();
+  renderCart();
+  updateBagCount();
+}
+
+function removeItem(index) {
+  cart.splice(index, 1);
+  saveState();
+  renderCart();
+  updateBagCount();
+}
+
+function openCart() {
+  document.getElementById("cartOverlay").classList.add("open");
+  renderCart();
+}
+
+function closeCart() {
+  document.getElementById("cartOverlay").classList.remove("open");
+}
+
+function closeCartOutside(event) {
+  if (event.target.id === "cartOverlay") {
+    closeCart();
+  }
+}
+
+/* অর্ডারের আগে গ্রাহকের ঠিকানা নেওয়ার ফর্ম */
+
+function checkout() {
+  if (!cart.length) {
+    showToast("আপনার ব্যাগ খালি");
+    return;
+  }
+
+  if (cart.some(item => !item.color)) {
+    showToast("প্রতিটি পণ্যের রং বেছে নিন");
+    return;
+  }
+
+  if (!/^8801\d{9}$/.test(WHATSAPP_NUMBER)) {
+    showToast("কোডে সঠিক WhatsApp নম্বর সেট করুন");
+    return;
+  }
+
+  showCustomerForm();
+}
+
+function showCustomerForm() {
+  if (document.getElementById("customerFormOverlay")) {
+    return;
+  }
+
+  const overlay = document.createElement("div");
+  overlay.id = "customerFormOverlay";
+
+  overlay.style.cssText = `
+    position:fixed;
+    inset:0;
+    z-index:200;
+    background:rgba(0,0,0,.65);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:15px;
+    overflow-y:auto;
+  `;
+
+  overlay.innerHTML = `
+    <div style="
+      background:var(--card);
+      color:var(--text);
+      width:100%;
+      max-width:440px;
+      max-height:90vh;
+      overflow-y:auto;
+      padding:22px;
+      border-radius:18px;
+      box-shadow:0 10px 35px #0004;
+    ">
+      <div style="
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        margin-bottom:8px;
+      ">
+        <h2 style="margin:0;color:var(--primary)">
+          অর্ডারের তথ্য
+        </h2>
+
+        <button type="button"
+          onclick="closeCustomerForm()"
+          style="
+            border:0;
+            background:var(--soft);
+            color:var(--text);
+            border-radius:9px;
+            padding:8px 12px;
+            font-size:18px;
+          ">✕</button>
+      </div>
+
+      <p style="font-size:13px;color:var(--muted);margin-bottom:18px">
+        অর্ডার সম্পন্ন করতে আপনার সঠিক তথ্য দিন।
+      </p>
+
+      <form id="customerOrderForm">
+
+        <label>নাম *</label>
+        <input name="customerName" required
+          placeholder="আপনার সম্পূর্ণ নাম">
+
+        <label>মোবাইল নম্বর *</label>
+        <input name="mobile" type="tel"
+          inputmode="numeric" required
+          pattern="01[0-9]{9}"
+          maxlength="11"
+          placeholder="01XXXXXXXXX">
+
+        <label>বিভাগ *</label>
+        <select name="division" required>
+          <option value="">বিভাগ বেছে নিন</option>
+          <option>ঢাকা</option>
+          <option>চট্টগ্রাম</option>
+          <option>রাজশাহী</option>
+          <option>খুলনা</option>
+          <option>বরিশাল</option>
+          <option>সিলেট</option>
+          <option>রংপুর</option>
+          <option>ময়মনসিংহ</option>
+        </select>
+
+        <label>জেলা *</label>
+        <input name="district" required
+          placeholder="আপনার জেলার নাম">
+
+        <label>উপজেলা *</label>
+        <input name="upazila" required
+          placeholder="আপনার উপজেলার নাম">
+
+        <label>গ্রাম / এলাকা *</label>
+        <input name="area" required
+          placeholder="গ্রাম বা এলাকার নাম">
+
+        <label>বাড়ির ঠিকানা ও পরিচিত স্থান *</label>
+        <textarea name="address" required rows="3"
+          placeholder="বাড়ি, রাস্তা, পরিচিত স্থান ইত্যাদি"></textarea>
+
+        <button type="submit" style="
+          width:100%;
+          border:0;
+          border-radius:11px;
+          padding:14px;
+          margin-top:18px;
+          background:#16864d;
+          color:white;
+          font-weight:bold;
+          font-size:16px;
+        ">
+          WhatsApp-এ অর্ডার পাঠান
+        </button>
+      </form>
+    </div>
+  `;
+
+  const style = document.createElement("style");
+
+  style.id = "customerFormStyle";
+
+  style.textContent = `
+    #customerFormOverlay label {
+      display:block;
+      font-size:13px;
+      font-weight:bold;
+      margin:12px 0 6px;
+    }
+
+    #customerFormOverlay input,
+    #customerFormOverlay select,
+    #customerFormOverlay textarea {
+      width:100%;
+      padding:12px;
+      border:1px solid var(--border);
+      border-radius:10px;
+      background:var(--bg);
+      color:var(--text);
+      font:inherit;
+      outline:none;
+    }
+
+    #customerFormOverlay input:focus,
+    #customerFormOverlay select:focus,
+    #customerFormOverlay textarea:focus {
+      border-color:var(--primary);
+    }
+  `;
+
+  document.head.appendChild(style);
+  document.body.appendChild(overlay);
+
+  document.getElementById("customerOrderForm")
+    .addEventListener("submit", sendCustomerOrder);
+}
+
+function closeCustomerForm() {
+  document.getElementById("customerFormOverlay")?.remove();
+  document.getElementById("customerFormStyle")?.remove();
+}
+
+function sendCustomerOrder(event) {
+  event.preventDefault();
+
+  const form = event.target;
+
+  if (!form.reportValidity()) return;
+
+  const data = new FormData(form);
+
+  const customer = {
+    name: data.get("customerName").trim(),
+    mobile: data.get("mobile").trim(),
+    division: data.get("division"),
+    district: data.get("district").trim(),
+    upazila: data.get("upazila").trim(),
+    area: data.get("area").trim(),
+    address: data.get("address").trim()
+  };
+
+  const payable = cart.reduce(
+    (sum, item) => sum + item.price * item.qty, 0
+  );
+
+  const lines = [
+    "নমস্কার, আমি LIVA থেকে অর্ডার করতে চাই।",
+    "",
+    "🛍️ অর্ডারের বিবরণ:"
+  ];
+
+  cart.forEach((item, index) => {
+    lines.push(
+      "",
+      `${index + 1}. ${item.name}`,
+      `সাইজ: ${item.size}`,
+      `রং: ${item.color}`,
+      `পরিমাণ: ${item.qty}`,
+      `পণ্যের মূল্য: ৳${formatPrice(item.price * item.qty)}`
+    );
+  });
+
+  lines.push(
+    "",
+    `সর্বমোট মূল্য: ৳${formatPrice(payable)}`,
+    "",
+    "👤 গ্রাহকের তথ্য:",
+    `নাম: ${customer.name}`,
+    `মোবাইল নম্বর: ${customer.mobile}`,
+    `বিভাগ: ${customer.division}`,
+    `জেলা: ${customer.district}`,
+    `উপজেলা: ${customer.upazila}`,
+    `গ্রাম / এলাকা: ${customer.area}`,
+    `বাড়ির ঠিকানা ও পরিচিত স্থান: ${customer.address}`,
+    "",
+    "দয়া করে অর্ডারটি নিশ্চিত করুন।"
+  );
+
+  const whatsappUrl =
+    `https://wa.me/${WHATSAPP_NUMBER}?text=${
+      encodeURIComponent(lines.join("\n"))
+    }`;
+
+  closeCustomerForm();
+
+  // মোবাইলে WhatsApp খোলার জন্য একই পেজে পাঠানো হচ্ছে।
+  window.location.href = whatsappUrl;
+}
+
+function toggleTheme() {
+  document.body.classList.toggle("dark");
+
+  const dark = document.body.classList.contains("dark");
+
+  document.querySelector('[onclick="toggleTheme()"]').textContent =
+    dark ? "☀️" : "🌙";
+
+  try {
+    localStorage.setItem(
+      THEME_STORAGE_KEY,
+      dark ? "dark" : "light"
+    );
+  } catch {}
+}
+
+function openImageViewer(src) {
+  document.getElementById("viewerImage").src = src;
+
+  document.getElementById("imageViewer")
+    .classList.add("open");
+}
+
+function closeImageViewer() {
+  document.getElementById("imageViewer")
+    .classList.remove("open");
+}
+
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    closeCart();
+    closeImageViewer();
+    closeCustomerForm();
+  }
+});
+
+// সংরক্ষিত থিম চালু করা
+try {
+  if (localStorage.getItem(THEME_STORAGE_KEY) === "dark") {
+    document.body.classList.add("dark");
+
+    document.querySelector('[onclick="toggleTheme()"]')
+      .textContent = "☀️";
+  }
+} catch {}
+
+renderProducts();
+renderCart();
+updateBagCount();
 </script>
